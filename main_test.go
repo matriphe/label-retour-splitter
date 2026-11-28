@@ -26,6 +26,35 @@ func TestSplitRotate(t *testing.T) {
 		t.Fatal("incorrect rotation")
 	}
 }
+
+func TestSplitRejectsNonA4AspectRatio(t *testing.T) {
+	_, err := split(image.NewNRGBA(image.Rect(0, 0, 100, 100)))
+	if err == nil {
+		t.Fatal("expected square input to be rejected")
+	}
+}
+
+func TestRotateAllQuarterTurns(t *testing.T) {
+	src := image.NewNRGBA(image.Rect(0, 0, 2, 3))
+	src.SetNRGBA(0, 0, color.NRGBA{R: 255, A: 255})
+	for _, angle := range []int{90, 180, 270} {
+		got := rotate(src, angle)
+		wantW, wantH := 2, 3
+		wantX, wantY := 1, 2
+		if angle == 90 {
+			wantW, wantH, wantX, wantY = 3, 2, 2, 0
+		} else if angle == 270 {
+			wantW, wantH, wantX, wantY = 3, 2, 0, 1
+		}
+		if got.Bounds().Dx() != wantW || got.Bounds().Dy() != wantH {
+			t.Fatalf("rotation %d has bounds %v", angle, got.Bounds())
+		}
+		if got.NRGBAAt(wantX, wantY).R != 255 {
+			t.Fatalf("rotation %d moved the marked pixel incorrectly", angle)
+		}
+	}
+}
+
 func TestScores(t *testing.T) {
 	a := labelScore(normalize("DHL Retoure Leitcode / Routingcode"), 3)
 	b := labelScore(normalize("Sendungsinformation für Ihre Unterlagen QR Code nicht lesbar"), 0)
@@ -34,6 +63,35 @@ func TestScores(t *testing.T) {
 	}
 	if labelScore("", 0) != 0 {
 		t.Fatal("blank classified")
+	}
+}
+
+func TestOrientationKeywords(t *testing.T) {
+	if got := orientationKeywords("leitcode sendungsinformation"); got != 20 {
+		t.Fatalf("orientationKeywords() = %d, want 20", got)
+	}
+	if got := orientationKeywords("ordinary text"); got != 0 {
+		t.Fatalf("orientationKeywords() = %d, want 0", got)
+	}
+}
+
+func TestBarcodeBands(t *testing.T) {
+	im := image.NewNRGBA(image.Rect(0, 0, 120, 100))
+	for y := 0; y < 100; y++ {
+		for x := 0; x < 120; x++ {
+			im.SetNRGBA(x, y, color.NRGBA{R: 255, G: 255, B: 255, A: 255})
+		}
+	}
+	for y := 20; y < 50; y++ {
+		for x := 10; x < 110; x += 2 {
+			im.SetNRGBA(x, y, color.NRGBA{A: 255})
+		}
+	}
+	if got := barcodeBands(im); got < 1 {
+		t.Fatalf("barcodeBands() = %d, want at least 1", got)
+	}
+	if got := barcodeBands(image.NewNRGBA(image.Rect(0, 0, 80, 80))); got != 0 {
+		t.Fatalf("barcodeBands() on small image = %d, want 0", got)
 	}
 }
 
@@ -69,5 +127,34 @@ func TestMagicAndPDF(t *testing.T) {
 	b, e := os.ReadFile(p)
 	if e != nil || !strings.Contains(string(b), "/MediaBox [0 0 419.527559 595.275591]") {
 		t.Fatal("wrong PDF size")
+	}
+}
+
+func TestLoadRejectsUnsupportedFormat(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "input.txt")
+	if err := os.WriteFile(path, []byte("not an image"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := load(path, t.TempDir()); err == nil {
+		t.Fatal("expected unsupported input format error")
+	}
+}
+
+func TestPublishOverwritesExistingFile(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "source")
+	dst := filepath.Join(dir, "output")
+	if err := os.WriteFile(src, []byte("new"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dst, []byte("old"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := publish(src, dst); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(dst)
+	if err != nil || string(got) != "new" {
+		t.Fatalf("published contents = %q, err = %v", got, err)
 	}
 }

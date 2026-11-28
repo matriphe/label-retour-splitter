@@ -214,9 +214,14 @@ func load(path, tmp string) (image.Image, string, error) {
 		if e != nil {
 			return nil, kind, e
 		}
+		for _, tool := range []string{"pdfinfo", "pdftoppm"} {
+			if _, e := exec.LookPath(tool); e != nil {
+				return nil, kind, fmt.Errorf("PDF input requires Poppler (%s); install Poppler: %w", tool, e)
+			}
+		}
 		info, e := exec.Command("pdfinfo", abs).Output()
 		if e != nil {
-			return nil, kind, fmt.Errorf("could not inspect PDF pages (install Poppler): %w", e)
+			return nil, kind, fmt.Errorf("pdfinfo failed to inspect the PDF: %w", e)
 		}
 		pages := 0
 		for _, line := range strings.Split(string(info), "\n") {
@@ -232,7 +237,7 @@ func load(path, tmp string) (image.Image, string, error) {
 		defer cancel()
 		cmd := exec.CommandContext(ctx, "pdftoppm", "-f", firstPDFPage, "-l", firstPDFPage, "-r", strconv.Itoa(renderDPI), "-png", "-singlefile", abs, prefix)
 		if msg, e := cmd.CombinedOutput(); e != nil {
-			return nil, kind, fmt.Errorf("pdftoppm failed (install Poppler and check the PDF): %w: %s", e, strings.TrimSpace(string(msg)))
+			return nil, kind, fmt.Errorf("pdftoppm failed to render the PDF page: %w: %s", e, strings.TrimSpace(string(msg)))
 		}
 		f2, e := os.Open(prefix + ".png")
 		if e != nil {

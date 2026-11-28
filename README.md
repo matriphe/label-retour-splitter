@@ -6,7 +6,7 @@ Splits one A4 page into two A5 PDFs. It detects the input format from the file s
 
 - Go 1.22 or later (no third-party Go modules required).
 - Tesseract OCR with English (`eng`) and/or German (`deu`) language data. OCR tries the supported installed language packs and selects the result with the highest confidence.
-- Poppler (`pdftoppm`) for PDF input. JPG and PNG files do not require Poppler.
+- Poppler (`pdfinfo` and `pdftoppm`) for PDF input. The app uses `pdfinfo` to enforce the one-page limit and `pdftoppm` to render the page. JPG and PNG files do not require Poppler.
 
 Ubuntu/Debian:
 
