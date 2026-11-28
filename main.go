@@ -19,6 +19,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -38,6 +39,34 @@ const (
 	maxConcurrentOCR = 2
 )
 
+var version = "dev"
+
+func appVersion() string {
+	revision := ""
+	if info, ok := debug.ReadBuildInfo(); ok {
+		for _, setting := range info.Settings {
+			if setting.Key == "vcs.revision" {
+				revision = setting.Value
+				break
+			}
+		}
+	}
+	return formatVersion(version, revision)
+}
+
+func formatVersion(version, revision string) string {
+	if version != "dev" {
+		return version
+	}
+	if len(revision) > 7 {
+		revision = revision[:7]
+	}
+	if revision == "" {
+		return "dev"
+	}
+	return "dev (" + revision + ")"
+}
+
 type result struct {
 	im                   *image.NRGBA
 	text                 string
@@ -56,6 +85,7 @@ func main() {
 		fmt.Fprintf(flag.CommandLine.Output(), "Usage: %s [-out folder] input.jpg|input.png|input.pdf\n", os.Args[0])
 		flag.PrintDefaults()
 	}
+	fmt.Fprintf(flag.CommandLine.Output(), "LRS version: %s\n", appVersion())
 	flag.Parse()
 	if flag.NArg() != 1 {
 		flag.Usage()

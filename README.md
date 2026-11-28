@@ -45,6 +45,8 @@ docker build -t lrs .
 docker run --rm -v "$PWD:/data" lrs /data/document.pdf
 ```
 
+The app prints its version at startup. Local builds default to `dev` and include the short Git revision when Go build metadata is available. To set a specific version in a Docker build, pass `--build-arg APP_VERSION=0.1.0`; the published image receives the same SemVer as its image and Git release tags.
+
 On macOS, start Docker Desktop and run the same command from Terminal. The published Linux AMD64/ARM64 image runs natively on Intel Macs and Apple Silicon Macs. The mounted folder makes the input visible inside the container and keeps the output PDFs on the host beside the input. To choose another output folder, pass `-out /data/output` before the input path. The image includes Tesseract with English/German data and Poppler.
 
 The `build-docker` GitHub Actions workflow runs tests first on pull requests and pushes to `main`/`master`. It builds, but does not publish, the image for pull requests. Only a successful push/merge to `master` publishes Linux AMD64/ARM64 images to `ghcr.io/<owner>/lrs`. Versioning starts at `0.1.0` and increments the patch number on each successful push to `master`; matching Git tags are created as `v0.1.0`, `v0.1.1`, and so on. The `latest` image tag is updated on `master`. Pull the published image with:

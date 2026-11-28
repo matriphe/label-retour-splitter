@@ -106,6 +106,23 @@ func TestFilePrefix(t *testing.T) {
 	}
 }
 
+func TestFormatVersion(t *testing.T) {
+	tests := []struct {
+		name, version, revision, want string
+	}{
+		{name: "release", version: "0.1.0", revision: "abcdef123456", want: "0.1.0"},
+		{name: "development with revision", version: "dev", revision: "abcdef123456", want: "dev (abcdef1)"},
+		{name: "development without revision", version: "dev", want: "dev"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := formatVersion(tt.version, tt.revision); got != tt.want {
+				t.Fatalf("formatVersion() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestMagicAndPDF(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "wrong.jpg")
