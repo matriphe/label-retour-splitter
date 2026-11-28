@@ -1,4 +1,4 @@
-FROM golang:1.22-bookworm AS build
+FROM golang:trixie AS build
 
 ARG APP_VERSION=dev
 WORKDIR /src
