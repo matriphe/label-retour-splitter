@@ -53,7 +53,8 @@ On Windows, run `go build -o lrs.exe .` followed by `.\lrs.exe document.jpg`. Yo
 Build the image locally:
 
 ```sh
-docker build -t lrs .
+docker build -t lrs-base -f docker/base.Dockerfile .
+docker build --build-context runtime=docker-image://lrs-base:latest -t lrs -f docker/Dockerfile .
 docker run --rm -v "$PWD:/data" lrs /data/document.pdf
 ```
 
@@ -61,7 +62,7 @@ The app prints its version at startup. Local builds show `dev` and the short Git
 
 On macOS, start Docker Desktop and run the same command. The Linux AMD64/ARM64 image supports Intel and Apple Silicon Macs. The mounted folder contains the input and output PDFs. To change the output folder, pass `-out /data/output` before the input path. The image includes Tesseract with English/German data and Poppler.
 
-The `build-docker` GitHub Actions workflow tests changes on pull requests and pushes to `main`. It builds images for pull requests, then publishes Linux AMD64/ARM64 images to `ghcr.io/matriphe/lrs` after successful pushes to `main`. Releases start at `0.1.0` and increment the patch number. Each release gets a matching `v` Git tag, and `latest` points to the newest release. Pull the image with:
+The `build-docker` GitHub Actions workflow uses the same Docker Bake targets on pull requests and pushes to `main`. It caches the dependency base and app build separately. Pull requests build without publishing; successful pushes to `main` publish Linux AMD64/ARM64 images to `ghcr.io/matriphe/lrs`. Releases start at `0.1.0` and increment the patch number. Each release gets a matching `v` Git tag, and `latest` points to the newest release. Pull the image with:
 
 ```sh
 docker pull ghcr.io/matriphe/lrs:latest
