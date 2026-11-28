@@ -36,6 +36,7 @@ jobs:
         with:
           go-version: stable
           check-latest: true
+          cache: false
       - name: Install OCR and PDF tools
         run: sudo apt-get update && sudo apt-get install -y poppler-utils tesseract-ocr tesseract-ocr-eng tesseract-ocr-deu
       - run: go test ./...
