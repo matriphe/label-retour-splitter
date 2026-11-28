@@ -3,8 +3,10 @@ package main
 import (
 	"image"
 	"image/color"
+	"image/draw"
 	"image/png"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -128,6 +130,89 @@ func TestMagicAndPDF(t *testing.T) {
 	if e != nil || !strings.Contains(string(b), "/MediaBox [0 0 419.527559 595.275591]") {
 		t.Fatal("wrong PDF size")
 	}
+}
+
+func TestDHLTemplateFixtures(t *testing.T) {
+	for _, tool := range []string{"tesseract", "pdfinfo", "pdftoppm"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s is required for the PDF fixture test", tool)
+		}
+	}
+	if _, err := detectLanguages(); err != nil {
+		t.Skipf("supported Tesseract language data is required: %v", err)
+	}
+	referenceScores := map[string]int{}
+	for _, role := range []string{"shipping_label", "return_information"} {
+		name := "dhl_test_fixture_" + role + ".pdf"
+		referenceScores[role] = pdfLabelScore(t, filepath.Join("testdata", "expected", name))
+	}
+
+	tests := []struct {
+		name string
+		file string
+	}{
+		{name: "PDF", file: "dhl_test_fixture.pdf"},
+		{name: "PNG", file: "dhl_test_fixture.png"},
+		{name: "JPG", file: "dhl_test_fixture.jpg"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			input := filepath.Join("testdata", tt.file)
+			outputDir := t.TempDir()
+			if err := run(input, outputDir); err != nil {
+				t.Fatal(err)
+			}
+			scores := map[string]int{}
+			for _, role := range []string{"shipping_label", "return_information"} {
+				name := "dhl_test_fixture_" + role + ".pdf"
+				path := filepath.Join(outputDir, name)
+				if _, err := os.Stat(path); err != nil {
+					t.Errorf("expected output %q: %v", name, err)
+					continue
+				}
+				scores[role] = pdfLabelScore(t, path)
+				if delta := scores[role] - referenceScores[role]; delta < -15 || delta > 15 {
+					t.Errorf("%s crop score %d differs from PDF reference score %d", role, scores[role], referenceScores[role])
+				}
+			}
+			shippingScore := scores["shipping_label"]
+			returnScore := scores["return_information"]
+			if shippingScore < 5 || shippingScore-returnScore < 5 {
+				t.Fatalf("fixture output classification scores: shipping=%d, return=%d", shippingScore, returnScore)
+			}
+		})
+	}
+}
+
+func pdfLabelScore(t *testing.T, path string) int {
+	t.Helper()
+	info, err := exec.Command("pdfinfo", path).Output()
+	if err != nil {
+		t.Fatalf("pdfinfo %q: %v", path, err)
+	}
+	if !strings.Contains(string(info), "Pages:           1") || !strings.Contains(string(info), "Page size:       419.528 x 595.276 pts") {
+		t.Fatalf("%q is not a one-page A5 PDF", path)
+	}
+	prefix := filepath.Join(t.TempDir(), "rendered")
+	if output, err := exec.Command("pdftoppm", "-f", "1", "-l", "1", "-r", "300", "-png", "-singlefile", path, prefix).CombinedOutput(); err != nil {
+		t.Fatalf("render %q: %v: %s", path, err, output)
+	}
+	file, err := os.Open(prefix + ".png")
+	if err != nil {
+		t.Fatalf("open rendered %q: %v", path, err)
+	}
+	im, err := decode(file, "image/png")
+	_ = file.Close()
+	if err != nil {
+		t.Fatalf("decode rendered %q: %v", path, err)
+	}
+	nrgba := image.NewNRGBA(image.Rect(0, 0, im.Bounds().Dx(), im.Bounds().Dy()))
+	draw.Draw(nrgba, nrgba.Bounds(), im, im.Bounds().Min, draw.Src)
+	text, _, err := ocr(nrgba)
+	if err != nil {
+		t.Fatalf("OCR rendered %q: %v", path, err)
+	}
+	return labelScore(text, barcodeBands(nrgba))
 }
 
 func TestLoadRejectsUnsupportedFormat(t *testing.T) {
