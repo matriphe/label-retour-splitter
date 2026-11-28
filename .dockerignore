@@ -1,4 +1,46 @@
+# Files not needed in the build context
 .git
-testdata
-lrs
-lrs.exe
+.gitignore
+/testdata/
+
+# Local secrets and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.secret
+credentials.json
+secrets.*
+.aws/
+.ssh/
+
+# Vendored dependencies
+/vendor/
+
+# Go build outputs and profiling data
+/lrs
+/lrs.exe
+/label-retour-splitter
+/label-retour-splitter.exe
+*.test
+/coverage.out
+/coverage.html
+*.prof
+
+# App output PDFs generated in the repository root
+/*_shipping_label.pdf
+/*_return_information.pdf
+/*_part_*_needs_review.pdf
+
+# Build and tool caches
+/build/
+/dist/
+.cache/
+
+# OS and editor files
+.DS_Store
+*.swp
+*.swo
