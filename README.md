@@ -47,7 +47,7 @@ docker run --rm -v "$PWD:/data" lrs /data/document.pdf
 
 On macOS, start Docker Desktop and run the same command from Terminal. The published Linux AMD64/ARM64 image runs natively on Intel Macs and Apple Silicon Macs. The mounted folder makes the input visible inside the container and keeps the output PDFs on the host beside the input. To choose another output folder, pass `-out /data/output` before the input path. The image includes Tesseract with English/German data and Poppler.
 
-The GitHub Actions workflow builds Linux AMD64 and ARM64 images on pull requests and publishes `ghcr.io/<owner>/lrs:latest` from the default branch, plus version tags for Git tags matching `v*`. Pull the published image with:
+The `build-docker` GitHub Actions workflow runs tests first on pull requests and pushes to `main`/`master`. It builds, but does not publish, the image for pull requests. Only a successful push/merge to `master` publishes Linux AMD64/ARM64 images to `ghcr.io/<owner>/lrs`. Versioning starts at `0.1.0` and increments the patch number on each successful push to `master`; matching Git tags are created as `v0.1.0`, `v0.1.1`, and so on. The `latest` image tag is updated on `master`. Pull the published image with:
 
 ```sh
 docker pull ghcr.io/<owner>/lrs:latest

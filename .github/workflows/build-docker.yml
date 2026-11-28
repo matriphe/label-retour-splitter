@@ -1,25 +1,91 @@
-name: Build and publish container
+name: Build Docker
 
 on:
   push:
-    branches: [main]
-    tags: ["v*"]
+    branches: [main, master]
+    paths-ignore:
+      - "**/*.md"
+      - "**.md"
+      - "LICENSE"
+      - "LICENSE.*"
+      - "docs/**"
+      - "doc/**"
   pull_request:
-  workflow_dispatch:
+    branches: [main, master]
+    paths-ignore:
+      - "**/*.md"
+      - "**.md"
+      - "LICENSE"
+      - "LICENSE.*"
+      - "docs/**"
+      - "doc/**"
 
 permissions:
   contents: read
-  packages: write
+
+concurrency:
+  group: ${{ github.event_name == 'push' && 'lrs-ghcr-publish' || github.run_id }}
+  cancel-in-progress: false
 
 jobs:
-  build:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Install OCR and PDF tools
+        run: sudo apt-get update && sudo apt-get install -y poppler-utils tesseract-ocr tesseract-ocr-eng tesseract-ocr-deu
+      - run: go test ./...
+
+  build-pr:
+    needs: test
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
+      - uses: docker/metadata-action@v5
+        id: meta
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/lrs
+          tags: type=ref,event=pr
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: false
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+  publish:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - name: Determine image version
+        id: version
+        run: |
+          latest=$(git tag --list 'v0.1.*' --sort=-version:refname | head -n 1)
+          if [ -z "$latest" ]; then
+            version=0.1.0
+          else
+            patch=${latest##*.}
+            version="0.1.$((patch + 1))"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: docker/login-action@v3
-        if: github.event_name != 'pull_request'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -29,13 +95,21 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository_owner }}/lrs
           tags: |
-            type=ref,event=branch
-            type=ref,event=tag
-            type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=${{ steps.version.outputs.version }}
+            type=raw,value=latest
       - uses: docker/build-push-action@v6
         with:
           context: .
           platforms: linux/amd64,linux/arm64
-          push: ${{ github.event_name != 'pull_request' }}
+          push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+      - name: Create and push Git version tag
+        if: github.event_name == 'push'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git tag -a "v$VERSION" -m "Release v$VERSION"
+          git push origin "v$VERSION"
