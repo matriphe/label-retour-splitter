@@ -2,6 +2,18 @@
 
 Splits one A4 page into two A5 PDFs (148 × 210 mm). Supports single-page A4 PDFs and JPG/PNG images with an A4-like aspect ratio. It detects file types from their signatures, uses OCR to find rotation, and classifies DHL labels from text and linear barcode patterns.
 
+## Why LRS
+
+Return documents from many German online shops combine the shipping label and return information on one A4 sheet. I made LRS to split them so I can print only the shipping label on A5 sticker paper and attach it to the parcel, without printing the whole page. It can also split A4 shipping labels bought directly from DHL when they include shipment details alongside the label.
+
+Example input and outputs:
+
+| Example | Document |
+| --- | --- |
+| A4 input | ![Dummy A4 return document](assets/DHL_Retoure_Dummy.jpeg) |
+| A5 shipping label | ![Dummy A5 shipping label](assets/DHL_Retoure_Dummy_shipping_label.jpg) |
+| A5 return information | ![Dummy A5 return information](assets/DHL_Retoure_Dummy_return_information.jpg) |
+
 ## Dependencies
 
 - Go 1.22 or later. No third-party Go modules are required.
