@@ -36,6 +36,26 @@ go build -o lrs .
 
 On Windows, run `go build -o lrs.exe .` followed by `.\lrs.exe document.jpg`. You can also run without building first: `go run . document.jpg`.
 
+## Docker
+
+Build the image locally:
+
+```sh
+docker build -t lrs .
+docker run --rm -v "$PWD:/data" lrs /data/document.pdf
+```
+
+On macOS, start Docker Desktop and run the same command from Terminal. The published Linux AMD64/ARM64 image runs natively on Intel Macs and Apple Silicon Macs. The mounted folder makes the input visible inside the container and keeps the output PDFs on the host beside the input. To choose another output folder, pass `-out /data/output` before the input path. The image includes Tesseract with English/German data and Poppler.
+
+The GitHub Actions workflow builds Linux AMD64 and ARM64 images on pull requests and publishes `ghcr.io/<owner>/lrs:latest` from the default branch, plus version tags for Git tags matching `v*`. Pull the published image with:
+
+```sh
+docker pull ghcr.io/<owner>/lrs:latest
+docker run --rm -v "$PWD:/data" ghcr.io/<owner>/lrs:latest /data/document.pdf
+```
+
+Make the GHCR package public to allow pulls without authenticating to `ghcr.io`.
+
 Output filenames start with the input filename (without its extension), with spaces and other punctuation replaced by underscores. For `my document.jpg`, outputs are `my_document_shipping_label.pdf` and `my_document_return_information.pdf`. If detection is uncertain, the names end in `part_1_needs_review.pdf` and `part_2_needs_review.pdf`. Existing files with those names are overwritten.
 
 ## Options
