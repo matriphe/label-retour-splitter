@@ -61,7 +61,7 @@ The app prints its version at startup. Local builds show `dev` and the short Git
 
 On macOS, start Docker Desktop and run the same command. The Linux AMD64/ARM64 image supports Intel and Apple Silicon Macs. The mounted folder contains the input and output PDFs. To change the output folder, pass `-out /data/output` before the input path. The image includes Tesseract with English/German data and Poppler.
 
-The `build-docker` GitHub Actions workflow tests changes on pull requests and pushes to `main`/`master`. It builds images for pull requests, then publishes Linux AMD64/ARM64 images to `ghcr.io/<owner>/lrs` after successful pushes to `master`. Releases start at `0.1.0` and increment the patch number. Each release gets a matching `v` Git tag, and `latest` points to the newest release. Pull the image with:
+The `build-docker` GitHub Actions workflow tests changes on pull requests and pushes to `main`. It builds images for pull requests, then publishes Linux AMD64/ARM64 images to `ghcr.io/<owner>/lrs` after successful pushes to `main`. Releases start at `0.1.0` and increment the patch number. Each release gets a matching `v` Git tag, and `latest` points to the newest release. Pull the image with:
 
 ```sh
 docker pull ghcr.io/<owner>/lrs:latest
