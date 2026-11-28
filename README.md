@@ -1,6 +1,6 @@
 # Label Retour Splitter (LRS) — Go CLI
 
-Splits one A4 page into two A5 PDFs. It detects the input format from the file signature rather than the extension, uses OCR to determine rotation, and classifies DHL labels using keywords and linear barcode patterns. Input must be a single A4 page, and output is A5 (148 × 210 mm).
+Splits one A4 page into two A5 PDFs. It detects the input format from the file signature rather than the extension, uses OCR to determine rotation, and classifies DHL labels using keywords and linear barcode patterns. PDF input must be a single physically A4 page; JPG/PNG input must have an aspect ratio close to A4. Output is A5 (148 × 210 mm).
 
 ## Dependencies
 
@@ -44,7 +44,7 @@ The only option is `-out`, which sets the output folder. If omitted, the input f
 
 ## How it works and limitations
 
-1. Reads the JPEG/PNG/PDF signature. A PDF must contain exactly one page. Poppler renders that page. The source must have a ratio close to A4, between 1.25 and 1.60, and be no larger than 50 MP.
+1. Reads the JPEG/PNG/PDF signature. A PDF must contain exactly one physically A4 page, checked in PDF points. Poppler renders that page. JPG/PNG dimensions must have a ratio close to A4, between 1.25 and 1.60, and be no larger than 50 MP; raster images do not reliably specify their physical page size.
 2. Splits exactly at the midpoint of the long side: left/right or top/bottom. It does not detect perspective, correct skew, or detect an offset cut line.
 3. Tests rotations of 0/90/180/270 with Tesseract and takes the highest OCR score from the two halves. Both halves are assumed to have the same orientation.
 4. Scores each half using DHL terms (for example, Leitcode/Routingcode, DHL Retoure, and Sendungsinformation für Ihre Unterlagen) and the number of linear barcode stripes detected visually. A QR code alone does not establish that a half contains a shipping label. This is not a barcode decoder and does not verify tracking numbers, validity, or scanner readability. Other templates may be classified incorrectly; always check the output before printing.

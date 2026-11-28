@@ -14,6 +14,7 @@ import (
 	"image/jpeg"
 	"image/png"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"os/exec"
@@ -232,6 +233,9 @@ func load(path, tmp string) (image.Image, string, error) {
 		if pages != 1 {
 			return nil, kind, fmt.Errorf("input PDF must contain exactly one page (found %d)", pages)
 		}
+		if e = validateA4PDFPageSize(string(info)); e != nil {
+			return nil, kind, e
+		}
 		prefix := filepath.Join(tmp, "page")
 		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 		defer cancel()
@@ -255,6 +259,24 @@ func load(path, tmp string) (image.Image, string, error) {
 	default:
 		return nil, kind, fmt.Errorf("unsupported format: %s; use JPEG, PNG, or PDF", kind)
 	}
+}
+
+func validateA4PDFPageSize(info string) error {
+	for _, line := range strings.Split(info, "\n") {
+		if !strings.HasPrefix(line, "Page size:") {
+			continue
+		}
+		var w, h float64
+		if _, err := fmt.Sscanf(line, "Page size: %f x %f pts", &w, &h); err != nil {
+			break
+		}
+		if (math.Abs(w-595.28) <= 2 && math.Abs(h-841.89) <= 2) ||
+			(math.Abs(w-841.89) <= 2 && math.Abs(h-595.28) <= 2) {
+			return nil
+		}
+		return fmt.Errorf("input PDF page must be A4 (found %.0f × %.0f pt)", w, h)
+	}
+	return errors.New("could not determine input PDF page size")
 }
 
 func decode(f *os.File, kind string) (image.Image, error) {

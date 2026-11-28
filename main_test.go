@@ -140,6 +140,23 @@ func TestLoadRejectsUnsupportedFormat(t *testing.T) {
 	}
 }
 
+func TestValidateA4PDFPageSize(t *testing.T) {
+	for _, pageInfo := range []string{
+		"Page size: 595 x 842 pts (A4)",
+		"Page size: 842 x 595 pts (A4)",
+	} {
+		if err := validateA4PDFPageSize(pageInfo); err != nil {
+			t.Errorf("validateA4PDFPageSize(%q): %v", pageInfo, err)
+		}
+	}
+	if err := validateA4PDFPageSize("Page size: 420 x 595 pts (A5)"); err == nil {
+		t.Fatal("expected A5 page to be rejected")
+	}
+	if err := validateA4PDFPageSize("no page size"); err == nil {
+		t.Fatal("expected missing page size to be rejected")
+	}
+}
+
 func TestPublishOverwritesExistingFile(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "source")
