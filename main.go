@@ -145,10 +145,11 @@ func run(path, output string) error {
 	if b >= 5 && b-a >= 5 {
 		label = 1
 	}
-	names := [2]string{"part_1_needs_review.pdf", "part_2_needs_review.pdf"}
+	prefix := filePrefix(path)
+	names := [2]string{prefix + "_part_1_needs_review.pdf", prefix + "_part_2_needs_review.pdf"}
 	if label >= 0 {
-		names[label] = "shipping_label.pdf"
-		names[1-label] = "return_information.pdf"
+		names[label] = prefix + "_shipping_label.pdf"
+		names[1-label] = prefix + "_return_information.pdf"
 		fmt.Printf("Shipping label: part %d\n", label+1)
 	} else {
 		fmt.Fprintln(os.Stderr, "Warning: the label could not be identified. Both parts were saved; check them before printing.")
@@ -170,6 +171,25 @@ func run(path, output string) error {
 		fmt.Println("PDF:", paths[i])
 	}
 	return nil
+}
+
+func filePrefix(path string) string {
+	name := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+	var b strings.Builder
+	separator := false
+	for _, r := range name {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			b.WriteRune(r)
+			separator = false
+		} else if !separator {
+			b.WriteByte('_')
+			separator = true
+		}
+	}
+	if prefix := strings.Trim(b.String(), "_"); prefix != "" {
+		return prefix
+	}
+	return "input"
 }
 
 func load(path, tmp string) (image.Image, string, error) {

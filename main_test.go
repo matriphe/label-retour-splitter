@@ -36,6 +36,16 @@ func TestScores(t *testing.T) {
 		t.Fatal("blank classified")
 	}
 }
+
+func TestFilePrefix(t *testing.T) {
+	if got := filePrefix(filepath.Join("dir", "My document!.jpg")); got != "My_document" {
+		t.Fatalf("filePrefix() = %q, want %q", got, "My_document")
+	}
+	if got := filePrefix("....pdf"); got != "input" {
+		t.Fatalf("filePrefix() for empty name = %q, want %q", got, "input")
+	}
+}
+
 func TestMagicAndPDF(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "wrong.jpg")

@@ -36,7 +36,7 @@ go build -o lrs .
 
 On Windows, run `go build -o lrs.exe .` followed by `.\lrs.exe document.jpg`. You can also run without building first: `go run . document.jpg`.
 
-Output files: `shipping_label.pdf` and `return_information.pdf`, each one page. If detection is uncertain, the files are named `part_1_needs_review.pdf` and `part_2_needs_review.pdf` to avoid misleading names. Existing files with those names are overwritten.
+Output filenames start with the input filename (without its extension), with spaces and other punctuation replaced by underscores. For `my document.jpg`, outputs are `my_document_shipping_label.pdf` and `my_document_return_information.pdf`. If detection is uncertain, the names end in `part_1_needs_review.pdf` and `part_2_needs_review.pdf`. Existing files with those names are overwritten.
 
 ## Options
 
