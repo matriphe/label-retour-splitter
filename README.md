@@ -36,7 +36,7 @@ Windows: install Tesseract and Poppler, add them to PATH, and install the needed
 
 ## Build and run
 
-The module is `label-retour-splitter`; the executable is `lrs`.
+The Go module is `github.com/matriphe/label-retour-splitter`; the executable is `lrs`.
 
 ```sh
 go build -o lrs .
