@@ -259,7 +259,7 @@ func splitAmazonShippingPDF(path, output, tmp string) error {
 	label := image.NewNRGBA(image.Rect(0, 0, crop.Dx(), crop.Dy()))
 	draw.Draw(label, label.Bounds(), page, crop.Min, draw.Src)
 	label = rotate(label, 90)
-	if err := writePDF(tmpOutput, label, true); err != nil {
+	if err := writePDF(tmpOutput, label, 0.9); err != nil {
 		return err
 	}
 	if err := os.MkdirAll(output, 0755); err != nil {
@@ -735,7 +735,7 @@ func barcodeBands(im *image.NRGBA) int {
 
 // Minimal single-page PDF writer. Flate compression preserves decoded pixel
 // values without another lossy JPEG encoding; physical dimensions use mm.
-func writePDF(path string, im *image.NRGBA, fillPage ...bool) error {
+func writePDF(path string, im *image.NRGBA, pageScale ...float64) error {
 	mmW, mmH := 148.0, 210.0
 	w, h := im.Bounds().Dx(), im.Bounds().Dy()
 	if w > h {
@@ -744,8 +744,8 @@ func writePDF(path string, im *image.NRGBA, fillPage ...bool) error {
 	pw, ph := mmW*72/25.4, mmH*72/25.4
 	scale := min(pw/float64(w), ph/float64(h))
 	iw, ih := float64(w)*scale, float64(h)*scale
-	if len(fillPage) > 0 && fillPage[0] {
-		iw, ih = pw, ph
+	if len(pageScale) > 0 {
+		iw, ih = pw*pageScale[0], ph*pageScale[0]
 	}
 	var pixels bytes.Buffer
 	z := zlib.NewWriter(&pixels)
