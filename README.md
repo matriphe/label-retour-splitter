@@ -13,10 +13,10 @@ Example input and outputs:
 | A4 input | ![Dummy A4 return document](assets/DHL_Retoure_Dummy.jpeg) |
 | A5 shipping label | ![Dummy A5 shipping label](assets/DHL_Retoure_Dummy_shipping_label.jpg) |
 | A5 return information | ![Dummy A5 return information](assets/DHL_Retoure_Dummy_return_information.jpg) |
-| FAKE Amazon input, page 1 | ![Dummy mailing instructions and return label](assets/Amazon_Return_Dummy_FAKE_page_1.jpg) |
-| FAKE Amazon input, page 2 | ![Dummy return authorisation](assets/Amazon_Return_Dummy_FAKE_page_2.jpg) |
-| Amazon shipping label output | ![Fake shipping label produced by LRS](assets/Amazon_Dummy_shipping_label_output.jpg) |
-| Amazon return authorisation output | ![Fake return authorisation produced by LRS](assets/Amazon_Dummy_return_authorisation_output.jpg) |
+| Amazon A4 input, page 1 | [![Dummy mailing instructions and return label](assets/Amazon_Retoure_Dummy_A4_page_1.jpg)](testdata/amazon_test_fixture.pdf) |
+| Amazon A4 input, page 2 | [![Dummy return authorisation](assets/Amazon_Retoure_Dummy_A4_page_2.jpg)](testdata/amazon_test_fixture.pdf) |
+| Amazon A5 shipping label | [![Dummy shipping label produced by LRS](assets/Amazon_Retoure_Dummy_A5_shipping_label.jpg)](testdata/expected/amazon_test_fixture_shipping_label.pdf) |
+| Amazon A5 return authorisation | [![Dummy return authorisation produced by LRS](assets/Amazon_Retoure_Dummy_A5_return_authorisation.jpg)](testdata/expected/amazon_test_fixture_return_authorisation.pdf) |
 
 ## Dependencies
 
