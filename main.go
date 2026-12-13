@@ -117,6 +117,9 @@ func run(path, output string, documentType ...string) error {
 		amazon = true
 	}
 	if amazon {
+		if len(documentType) > 0 && documentType[0] == "amazon" && isTwoPagePDF(path) {
+			return splitAmazonShippingPDF(path, output, tmp)
+		}
 		return splitAmazonPDF(path, output, tmp)
 	}
 	if _, e := exec.LookPath("tesseract"); e != nil {
@@ -213,6 +216,63 @@ func run(path, output string, documentType ...string) error {
 		}
 		fmt.Println("PDF:", paths[i])
 	}
+	return nil
+}
+
+func splitAmazonShippingPDF(path, output, tmp string) error {
+	if _, err := exec.LookPath("pdftoppm"); err != nil {
+		return errors.New("Amazon shipping label extraction requires Poppler (pdftoppm)")
+	}
+	_, err := exec.LookPath("pdfinfo")
+	if err != nil {
+		return errors.New("Amazon shipping label extraction requires Poppler (pdfinfo)")
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return err
+	}
+	info, err := exec.Command("pdfinfo", abs).Output()
+	if err != nil {
+		return fmt.Errorf("pdfinfo failed to inspect the PDF: %w", err)
+	}
+	if err := validateA4PDFPageSize(string(info)); err != nil {
+		return err
+	}
+	// This Amazon template places the mailing label sideways inside page 1's dashed cutout.
+	outputName := filePrefix(path) + "_shipping_label.pdf"
+	tmpOutput := filepath.Join(tmp, outputName)
+	prefix := filepath.Join(tmp, "amazon-page")
+	cmd := exec.Command("pdftoppm", "-f", "1", "-l", "1", "-r", strconv.Itoa(renderDPI), "-png", "-singlefile", abs, prefix)
+	if msg, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("pdftoppm failed to render page 1: %w: %s", err, strings.TrimSpace(string(msg)))
+	}
+	f, err := os.Open(prefix + ".png")
+	if err != nil {
+		return err
+	}
+	source, err := decode(f, "image/png")
+	_ = f.Close()
+	if err != nil {
+		return err
+	}
+	page := image.NewNRGBA(image.Rect(0, 0, source.Bounds().Dx(), source.Bounds().Dy()))
+	draw.Draw(page, page.Bounds(), source, source.Bounds().Min, draw.Src)
+	// Crop the printable DHL label, excluding the Amazon instructions and dashed cut line.
+	crop := image.Rect(page.Bounds().Dx()*36/596, page.Bounds().Dy()*400/842, page.Bounds().Dx()*560/596, page.Bounds().Dy()*805/842)
+	label := image.NewNRGBA(image.Rect(0, 0, crop.Dx(), crop.Dy()))
+	draw.Draw(label, label.Bounds(), page, crop.Min, draw.Src)
+	label = rotate(label, 90)
+	if err := writePDF(tmpOutput, label); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(output, 0755); err != nil {
+		return err
+	}
+	dst := filepath.Join(output, outputName)
+	if err := publish(tmpOutput, dst); err != nil {
+		return err
+	}
+	fmt.Println("PDF:", dst)
 	return nil
 }
 
