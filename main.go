@@ -117,9 +117,6 @@ func run(path, output string, documentType ...string) error {
 		amazon = true
 	}
 	if amazon {
-		if len(documentType) > 0 && documentType[0] == "amazon" && isTwoPagePDF(path) {
-			return splitAmazonShippingPDF(path, output, tmp)
-		}
 		return splitAmazonPDF(path, output, tmp)
 	}
 	if _, e := exec.LookPath("tesseract"); e != nil {
@@ -257,12 +254,12 @@ func splitAmazonShippingPDF(path, output, tmp string) error {
 	}
 	page := image.NewNRGBA(image.Rect(0, 0, source.Bounds().Dx(), source.Bounds().Dy()))
 	draw.Draw(page, page.Bounds(), source, source.Bounds().Min, draw.Src)
-	// Crop the printable DHL label, excluding the Amazon instructions and dashed cut line.
-	crop := image.Rect(page.Bounds().Dx()*36/596, page.Bounds().Dy()*400/842, page.Bounds().Dx()*560/596, page.Bounds().Dy()*805/842)
+	// Crop inside the dashed cut line around the DHL label.
+	crop := image.Rect(page.Bounds().Dx()*42/596, page.Bounds().Dy()*412/842, page.Bounds().Dx()*554/596, page.Bounds().Dy()*770/842)
 	label := image.NewNRGBA(image.Rect(0, 0, crop.Dx(), crop.Dy()))
 	draw.Draw(label, label.Bounds(), page, crop.Min, draw.Src)
 	label = rotate(label, 90)
-	if err := writePDF(tmpOutput, label); err != nil {
+	if err := writePDF(tmpOutput, label, true); err != nil {
 		return err
 	}
 	if err := os.MkdirAll(output, 0755); err != nil {
@@ -316,44 +313,39 @@ func splitAmazonPDF(path, output, tmp string) error {
 			return fmt.Errorf("page %d: %w", page, err)
 		}
 	}
-	prefix := filepath.Join(tmp, "amazon-page")
-	var outputs [2]*image.NRGBA
-	for page := 1; page <= 2; page++ {
-		pagePrefix := fmt.Sprintf("%s-%d", prefix, page)
-		cmd := exec.Command("pdftoppm", "-f", strconv.Itoa(page), "-l", strconv.Itoa(page), "-r", strconv.Itoa(renderDPI), "-png", "-singlefile", abs, pagePrefix)
-		if msg, err := cmd.CombinedOutput(); err != nil {
-			return fmt.Errorf("pdftoppm failed to render page %d: %w: %s", page, err, strings.TrimSpace(string(msg)))
-		}
-		f, err := os.Open(pagePrefix + ".png")
-		if err != nil {
-			return err
-		}
-		im, err := decode(f, "image/png")
-		_ = f.Close()
-		if err != nil {
-			return err
-		}
-		dst := image.NewNRGBA(image.Rect(0, 0, im.Bounds().Dx(), im.Bounds().Dy()))
-		draw.Draw(dst, dst.Bounds(), im, im.Bounds().Min, draw.Src)
-		outputs[page-1] = dst
+	if err := splitAmazonShippingPDF(path, output, tmp); err != nil {
+		return err
 	}
-	outputs[0] = rotate(outputs[0], 270)
-	names := [2]string{filePrefix(path) + "_shipping_label.pdf", filePrefix(path) + "_return_authorisation.pdf"}
+	prefix := filepath.Join(tmp, "amazon-page")
+	page := 2
+	pagePrefix := fmt.Sprintf("%s-%d", prefix, page)
+	cmd := exec.Command("pdftoppm", "-f", strconv.Itoa(page), "-l", strconv.Itoa(page), "-r", strconv.Itoa(renderDPI), "-png", "-singlefile", abs, pagePrefix)
+	if msg, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("pdftoppm failed to render page %d: %w: %s", page, err, strings.TrimSpace(string(msg)))
+	}
+	f, err := os.Open(pagePrefix + ".png")
+	if err != nil {
+		return err
+	}
+	im, err := decode(f, "image/png")
+	_ = f.Close()
+	if err != nil {
+		return err
+	}
+	authorisation := image.NewNRGBA(image.Rect(0, 0, im.Bounds().Dx(), im.Bounds().Dy()))
+	draw.Draw(authorisation, authorisation.Bounds(), im, im.Bounds().Min, draw.Src)
+	name := filePrefix(path) + "_return_authorisation.pdf"
+	if err := writePDF(filepath.Join(tmp, name), authorisation); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(output, 0755); err != nil {
 		return err
 	}
-	for i, im := range outputs {
-		if err := writePDF(filepath.Join(tmp, names[i]), im); err != nil {
-			return err
-		}
+	dst := filepath.Join(output, name)
+	if err := publish(filepath.Join(tmp, name), dst); err != nil {
+		return err
 	}
-	for _, name := range names {
-		dst := filepath.Join(output, name)
-		if err := publish(filepath.Join(tmp, name), dst); err != nil {
-			return err
-		}
-		fmt.Println("PDF:", dst)
-	}
+	fmt.Println("PDF:", dst)
 	return nil
 }
 
@@ -743,7 +735,7 @@ func barcodeBands(im *image.NRGBA) int {
 
 // Minimal single-page PDF writer. Flate compression preserves decoded pixel
 // values without another lossy JPEG encoding; physical dimensions use mm.
-func writePDF(path string, im *image.NRGBA) error {
+func writePDF(path string, im *image.NRGBA, fillPage ...bool) error {
 	mmW, mmH := 148.0, 210.0
 	w, h := im.Bounds().Dx(), im.Bounds().Dy()
 	if w > h {
@@ -752,6 +744,9 @@ func writePDF(path string, im *image.NRGBA) error {
 	pw, ph := mmW*72/25.4, mmH*72/25.4
 	scale := min(pw/float64(w), ph/float64(h))
 	iw, ih := float64(w)*scale, float64(h)*scale
+	if len(fillPage) > 0 && fillPage[0] {
+		iw, ih = pw, ph
+	}
 	var pixels bytes.Buffer
 	z := zlib.NewWriter(&pixels)
 	row := make([]byte, w*3)
