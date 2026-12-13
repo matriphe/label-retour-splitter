@@ -81,8 +81,9 @@ type pair struct {
 
 func main() {
 	output := flag.String("out", "", "output folder (defaults to the input file's folder)")
+	typeFlag := flag.String("type", "auto", "document type: auto or amazon")
 	flag.Usage = func() {
-		fmt.Fprintf(flag.CommandLine.Output(), "Usage: %s [-out folder] input.jpg|input.png|input.pdf\n", os.Args[0])
+		fmt.Fprintf(flag.CommandLine.Output(), "Usage: %s [-out folder] [--type=amazon] input.jpg|input.png|input.pdf\n", os.Args[0])
 		flag.PrintDefaults()
 	}
 	fmt.Fprintf(flag.CommandLine.Output(), "LRS version: %s\n", appVersion())
@@ -92,24 +93,35 @@ func main() {
 		os.Exit(2)
 	}
 	input := flag.Arg(0)
+	if *typeFlag != "auto" && *typeFlag != "amazon" {
+		fmt.Fprintln(os.Stderr, "Error: -type must be auto or amazon")
+		os.Exit(2)
+	}
 	if *output == "" {
 		*output = filepath.Dir(input)
 	}
-	if err := run(input, *output); err != nil {
+	if err := run(input, *output, *typeFlag); err != nil {
 		fmt.Fprintln(os.Stderr, "Error:", err)
 		os.Exit(1)
 	}
 }
 
-func run(path, output string) error {
-	if _, e := exec.LookPath("tesseract"); e != nil {
-		return errors.New("Tesseract not found; install Tesseract to detect rotation and label position")
-	}
+func run(path, output string, documentType ...string) error {
 	tmp, e := os.MkdirTemp("", "lrs-*")
 	if e != nil {
 		return e
 	}
 	defer os.RemoveAll(tmp)
+	amazon := isTwoPagePDF(path)
+	if len(documentType) > 0 && documentType[0] == "amazon" {
+		amazon = true
+	}
+	if amazon {
+		return splitAmazonPDF(path, output, tmp)
+	}
+	if _, e := exec.LookPath("tesseract"); e != nil {
+		return errors.New("Tesseract not found; install Tesseract to detect rotation and label position")
+	}
 	im, kind, e := load(path, tmp)
 	if e != nil {
 		return e
@@ -202,6 +214,106 @@ func run(path, output string) error {
 		fmt.Println("PDF:", paths[i])
 	}
 	return nil
+}
+
+func isTwoPagePDF(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	head := make([]byte, 5)
+	if _, err = io.ReadFull(f, head); err != nil || string(head) != "%PDF-" {
+		return false
+	}
+	info, err := exec.Command("pdfinfo", path).Output()
+	if err != nil {
+		return false
+	}
+	for _, line := range strings.Split(string(info), "\n") {
+		var pages int
+		if _, err := fmt.Sscanf(line, "Pages: %d", &pages); err == nil {
+			return pages == 2
+		}
+	}
+	return false
+}
+
+func splitAmazonPDF(path, output, tmp string) error {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return err
+	}
+	if !isTwoPagePDF(abs) {
+		return errors.New("Amazon return PDF must contain exactly two pages")
+	}
+	for page := 1; page <= 2; page++ {
+		pageInfo, err := exec.Command("pdfinfo", "-f", strconv.Itoa(page), "-l", strconv.Itoa(page), abs).Output()
+		if err != nil {
+			return fmt.Errorf("pdfinfo failed to inspect page %d: %w", page, err)
+		}
+		if err = validateA4PageInfo(string(pageInfo), page); err != nil {
+			return fmt.Errorf("page %d: %w", page, err)
+		}
+	}
+	prefix := filepath.Join(tmp, "amazon-page")
+	var outputs [2]*image.NRGBA
+	for page := 1; page <= 2; page++ {
+		pagePrefix := fmt.Sprintf("%s-%d", prefix, page)
+		cmd := exec.Command("pdftoppm", "-f", strconv.Itoa(page), "-l", strconv.Itoa(page), "-r", strconv.Itoa(renderDPI), "-png", "-singlefile", abs, pagePrefix)
+		if msg, err := cmd.CombinedOutput(); err != nil {
+			return fmt.Errorf("pdftoppm failed to render page %d: %w: %s", page, err, strings.TrimSpace(string(msg)))
+		}
+		f, err := os.Open(pagePrefix + ".png")
+		if err != nil {
+			return err
+		}
+		im, err := decode(f, "image/png")
+		_ = f.Close()
+		if err != nil {
+			return err
+		}
+		dst := image.NewNRGBA(image.Rect(0, 0, im.Bounds().Dx(), im.Bounds().Dy()))
+		draw.Draw(dst, dst.Bounds(), im, im.Bounds().Min, draw.Src)
+		outputs[page-1] = dst
+	}
+	outputs[0] = rotate(outputs[0], 270)
+	names := [2]string{filePrefix(path) + "_shipping_label.pdf", filePrefix(path) + "_return_authorisation.pdf"}
+	if err := os.MkdirAll(output, 0755); err != nil {
+		return err
+	}
+	for i, im := range outputs {
+		if err := writePDF(filepath.Join(tmp, names[i]), im); err != nil {
+			return err
+		}
+	}
+	for _, name := range names {
+		dst := filepath.Join(output, name)
+		if err := publish(filepath.Join(tmp, name), dst); err != nil {
+			return err
+		}
+		fmt.Println("PDF:", dst)
+	}
+	return nil
+}
+
+func validateA4PageInfo(info string, page int) error {
+	prefix := fmt.Sprintf("Page    %d size:", page)
+	for _, line := range strings.Split(info, "\n") {
+		if !strings.HasPrefix(line, prefix) {
+			continue
+		}
+		var w, h float64
+		if _, err := fmt.Sscanf(line, prefix+" %f x %f pts", &w, &h); err != nil {
+			break
+		}
+		if (math.Abs(w-595.28) <= 2 && math.Abs(h-841.89) <= 2) ||
+			(math.Abs(w-841.89) <= 2 && math.Abs(h-595.28) <= 2) {
+			return nil
+		}
+		return fmt.Errorf("input PDF page must be A4 (found %.0f × %.0f pt)", w, h)
+	}
+	return errors.New("could not determine input PDF page size")
 }
 
 func filePrefix(path string) string {
