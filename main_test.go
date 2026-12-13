@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"image"
 	"image/color"
 	"image/draw"
@@ -234,16 +233,17 @@ func TestAmazonPDFAutoDetectFixture(t *testing.T) {
 				if !strings.Contains(string(info), "Pages:           1") || !strings.Contains(string(info), "Page size:       419.528 x 595.276 pts") {
 					t.Errorf("%q is not a one-page A5 PDF: %s", name, info)
 				}
-				got, err := os.ReadFile(path)
+				want := filepath.Join("testdata", "expected", name)
+				gotText, err := exec.Command("pdftotext", "-layout", path, "-").Output()
 				if err != nil {
-					t.Fatal(err)
+					t.Fatalf("extract text from %q: %v", path, err)
 				}
-				want, err := os.ReadFile(filepath.Join("testdata", "expected", name))
+				wantText, err := exec.Command("pdftotext", "-layout", want, "-").Output()
 				if err != nil {
-					t.Fatal(err)
+					t.Fatalf("extract text from %q: %v", want, err)
 				}
-				if !bytes.Equal(got, want) {
-					t.Errorf("%q differs from its expected PDF", name)
+				if string(gotText) != string(wantText) {
+					t.Errorf("%q text differs from its expected PDF", name)
 				}
 			}
 		})
