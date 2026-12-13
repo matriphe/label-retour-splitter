@@ -50,11 +50,12 @@ jobs:
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - uses: docker/bake-action@v6
+        env:
+          APP_VERSION: dev
         with:
           source: .
           files: docker/docker-bake.hcl
           push: false
-          vars: APP_VERSION=dev
           set: |
             base.cache-from=type=gha,scope=lrs-base
             base.cache-to=type=gha,mode=max,scope=lrs-base
@@ -91,11 +92,12 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - uses: docker/bake-action@v6
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
         with:
           source: .
           files: docker/docker-bake.hcl
           push: true
-          vars: APP_VERSION=${{ steps.version.outputs.version }}
           set: |
             base.cache-from=type=gha,scope=lrs-base
             base.cache-to=type=gha,mode=max,scope=lrs-base
