@@ -43,8 +43,7 @@ go build -o lrs .
 ./lrs document.jpg
 ./lrs document.png
 ./lrs document.pdf
-./lrs "Online Return Center.pdf"
-./lrs --type=amazon "Online Return Center.pdf"
+./lrs --type=amazon document.pdf
 ./lrs -out output document.jpg
 ```
 
@@ -75,7 +74,9 @@ docker run --rm -v "$PWD:/data" ghcr.io/matriphe/lrs:latest /data/document.pdf
 
 Make the GHCR package public to allow unauthenticated pulls.
 
-Output names use the input filename without its extension; spaces and punctuation become underscores. For `my document.jpg`, outputs are `my_document_shipping_label.pdf` and `my_document_return_information.pdf`. Two-page Amazon return PDFs are detected automatically or can be selected with `--type=amazon`; the first page is cropped to the shipping label, OCR detects its orientation, and the label is centered at 90% of A5. The second page becomes the Return Authorisation PDF. Outputs are named `*_shipping_label.pdf` and `*_return_authorisation.pdf`. `testdata/amazon_test_fixture.pdf` is a synthetic example with fictional addresses, barcodes, and item details. Uncertain DHL classifications use `part_1_needs_review.pdf` and `part_2_needs_review.pdf`. Existing outputs are overwritten.
+Output names use the input filename without its extension; spaces and punctuation become underscores. For `my document.jpg`, the existing Retour flow outputs `my_document_shipping_label.pdf` and `my_document_return_information.pdf`. Uncertain DHL classifications use `part_1_needs_review.pdf` and `part_2_needs_review.pdf`. Existing outputs are overwritten.
+
+Two-page Amazon return PDFs are detected automatically or can be selected with `--type=amazon`; the first page is cropped to the shipping label, OCR detects its orientation, and the label is centered at 90% of A5. The second page becomes the Return Authorisation PDF. Outputs are named `*_shipping_label.pdf` and `*_return_authorisation.pdf`. `testdata/amazon_test_fixture.pdf` is a synthetic example with fictional addresses, barcodes, and item details.
 
 ## Options
 
