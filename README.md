@@ -80,7 +80,7 @@ Make the GHCR package public to allow unauthenticated pulls.
 
 Output names use the input filename without its extension; spaces and punctuation become underscores. For `my document.jpg`, the existing Retour flow outputs `my_document_shipping_label.pdf` and `my_document_return_information.pdf`. Uncertain DHL classifications use `part_1_needs_review.pdf` and `part_2_needs_review.pdf`. Existing outputs are overwritten.
 
-Two-page Amazon return PDFs are detected automatically or can be selected with `--type=amazon`; the first page is cropped to the shipping label, OCR detects its orientation, and the label is centered at 90% of A5. The second page becomes the Return Authorisation PDF. Outputs are named `*_shipping_label.pdf` and `*_return_authorisation.pdf`. The fake two-page example shown above is [`testdata/amazon_demo_fake.pdf`](testdata/amazon_demo_fake.pdf). It uses fictional names and addresses, dummy tracking details, and nonfunctional barcode art; it is invalid for shipping.
+Two-page Amazon return PDFs are detected automatically or can be selected with `--type=amazon`; the first page is cropped to the shipping label, OCR detects its orientation, and the label is centered at 90% of A5. The second page becomes the Return Authorisation PDF. Outputs are named `*_shipping_label.pdf` and `*_return_authorisation.pdf`. The fake two-page example shown above is [`testdata/amazon_test_fixture.pdf`](testdata/amazon_test_fixture.pdf). It uses fictional names and addresses, dummy tracking details, and nonfunctional barcode art; it is invalid for shipping. The output previews above are generated from this same fixture.
 
 ## Options
 
