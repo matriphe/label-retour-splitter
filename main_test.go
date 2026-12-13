@@ -201,6 +201,55 @@ func TestDHLTemplateFixtures(t *testing.T) {
 	}
 }
 
+func TestAmazonPDFAutoDetectFixture(t *testing.T) {
+	for _, tool := range []string{"pdfinfo", "pdftoppm", "tesseract"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s is required for the Amazon PDF fixture test", tool)
+		}
+	}
+	if _, err := detectLanguages(); err != nil {
+		t.Skipf("supported Tesseract language data is required: %v", err)
+	}
+	input := filepath.Join("testdata", "amazon_test_fixture.pdf")
+	for _, tt := range []struct {
+		name    string
+		typeArg []string
+	}{
+		{name: "auto"},
+		{name: "explicit", typeArg: []string{"amazon"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			outputDir := t.TempDir()
+			if err := run(input, outputDir, tt.typeArg...); err != nil {
+				t.Fatal(err)
+			}
+			for _, role := range []string{"shipping_label", "return_authorisation"} {
+				name := "amazon_test_fixture_" + role + ".pdf"
+				path := filepath.Join(outputDir, name)
+				info, err := exec.Command("pdfinfo", path).Output()
+				if err != nil {
+					t.Fatalf("expected output %q: %v", name, err)
+				}
+				if !strings.Contains(string(info), "Pages:           1") || !strings.Contains(string(info), "Page size:       419.528 x 595.276 pts") {
+					t.Errorf("%q is not a one-page A5 PDF: %s", name, info)
+				}
+				want := filepath.Join("testdata", "expected", name)
+				gotText, err := exec.Command("pdftotext", "-layout", path, "-").Output()
+				if err != nil {
+					t.Fatalf("extract text from %q: %v", path, err)
+				}
+				wantText, err := exec.Command("pdftotext", "-layout", want, "-").Output()
+				if err != nil {
+					t.Fatalf("extract text from %q: %v", want, err)
+				}
+				if string(gotText) != string(wantText) {
+					t.Errorf("%q text differs from its expected PDF", name)
+				}
+			}
+		})
+	}
+}
+
 func pdfLabelScore(t *testing.T, path string) int {
 	t.Helper()
 	info, err := exec.Command("pdfinfo", path).Output()

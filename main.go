@@ -81,8 +81,9 @@ type pair struct {
 
 func main() {
 	output := flag.String("out", "", "output folder (defaults to the input file's folder)")
+	typeFlag := flag.String("type", "auto", "document type: auto or amazon")
 	flag.Usage = func() {
-		fmt.Fprintf(flag.CommandLine.Output(), "Usage: %s [-out folder] input.jpg|input.png|input.pdf\n", os.Args[0])
+		fmt.Fprintf(flag.CommandLine.Output(), "Usage: %s [-out folder] [--type=amazon] input.jpg|input.png|input.pdf\n", os.Args[0])
 		flag.PrintDefaults()
 	}
 	fmt.Fprintf(flag.CommandLine.Output(), "LRS version: %s\n", appVersion())
@@ -92,24 +93,35 @@ func main() {
 		os.Exit(2)
 	}
 	input := flag.Arg(0)
+	if *typeFlag != "auto" && *typeFlag != "amazon" {
+		fmt.Fprintln(os.Stderr, "Error: -type must be auto or amazon")
+		os.Exit(2)
+	}
 	if *output == "" {
 		*output = filepath.Dir(input)
 	}
-	if err := run(input, *output); err != nil {
+	if err := run(input, *output, *typeFlag); err != nil {
 		fmt.Fprintln(os.Stderr, "Error:", err)
 		os.Exit(1)
 	}
 }
 
-func run(path, output string) error {
-	if _, e := exec.LookPath("tesseract"); e != nil {
-		return errors.New("Tesseract not found; install Tesseract to detect rotation and label position")
-	}
+func run(path, output string, documentType ...string) error {
 	tmp, e := os.MkdirTemp("", "lrs-*")
 	if e != nil {
 		return e
 	}
 	defer os.RemoveAll(tmp)
+	amazon := isTwoPagePDF(path)
+	if len(documentType) > 0 && documentType[0] == "amazon" {
+		amazon = true
+	}
+	if amazon {
+		return splitAmazonPDF(path, output, tmp)
+	}
+	if _, e := exec.LookPath("tesseract"); e != nil {
+		return errors.New("Tesseract not found; install Tesseract to detect rotation and label position")
+	}
 	im, kind, e := load(path, tmp)
 	if e != nil {
 		return e
@@ -202,6 +214,184 @@ func run(path, output string) error {
 		fmt.Println("PDF:", paths[i])
 	}
 	return nil
+}
+
+func splitAmazonShippingPDF(path, output, tmp string) error {
+	if _, err := exec.LookPath("pdftoppm"); err != nil {
+		return errors.New("Amazon shipping label extraction requires Poppler (pdftoppm)")
+	}
+	_, err := exec.LookPath("pdfinfo")
+	if err != nil {
+		return errors.New("Amazon shipping label extraction requires Poppler (pdfinfo)")
+	}
+	if _, err := exec.LookPath("tesseract"); err != nil {
+		return errors.New("Amazon label orientation detection requires Tesseract")
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return err
+	}
+	info, err := exec.Command("pdfinfo", abs).Output()
+	if err != nil {
+		return fmt.Errorf("pdfinfo failed to inspect the PDF: %w", err)
+	}
+	if err := validateA4PDFPageSize(string(info)); err != nil {
+		return err
+	}
+	// This Amazon template places the mailing label sideways inside page 1's dashed cutout.
+	outputName := filePrefix(path) + "_shipping_label.pdf"
+	tmpOutput := filepath.Join(tmp, outputName)
+	prefix := filepath.Join(tmp, "amazon-page")
+	cmd := exec.Command("pdftoppm", "-f", "1", "-l", "1", "-r", strconv.Itoa(renderDPI), "-png", "-singlefile", abs, prefix)
+	if msg, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("pdftoppm failed to render page 1: %w: %s", err, strings.TrimSpace(string(msg)))
+	}
+	f, err := os.Open(prefix + ".png")
+	if err != nil {
+		return err
+	}
+	source, err := decode(f, "image/png")
+	_ = f.Close()
+	if err != nil {
+		return err
+	}
+	page := image.NewNRGBA(image.Rect(0, 0, source.Bounds().Dx(), source.Bounds().Dy()))
+	draw.Draw(page, page.Bounds(), source, source.Bounds().Min, draw.Src)
+	// Crop inside the dashed cut line around the DHL label.
+	crop := image.Rect(page.Bounds().Dx()*42/596, page.Bounds().Dy()*412/842, page.Bounds().Dx()*554/596, page.Bounds().Dy()*770/842)
+	label := image.NewNRGBA(image.Rect(0, 0, crop.Dx(), crop.Dy()))
+	draw.Draw(label, label.Bounds(), page, crop.Min, draw.Src)
+	label, angle, err := orientLabel(label)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("Shipping label rotation: %d° clockwise\n", angle)
+	if err := writePDF(tmpOutput, label, 0.9); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(output, 0755); err != nil {
+		return err
+	}
+	dst := filepath.Join(output, outputName)
+	if err := publish(tmpOutput, dst); err != nil {
+		return err
+	}
+	fmt.Println("PDF:", dst)
+	return nil
+}
+
+func orientLabel(im *image.NRGBA) (*image.NRGBA, int, error) {
+	bestAngle, bestQuality := 0, -1
+	var best *image.NRGBA
+	for _, angle := range []int{0, 90, 180, 270} {
+		candidate := rotate(im, angle)
+		_, quality, err := ocr(candidate)
+		if err != nil {
+			return nil, 0, err
+		}
+		if quality > bestQuality {
+			best, bestAngle, bestQuality = candidate, angle, quality
+		}
+	}
+	if bestQuality < 20 {
+		return nil, 0, errors.New("could not determine Amazon shipping label orientation")
+	}
+	return best, bestAngle, nil
+}
+
+func isTwoPagePDF(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	head := make([]byte, 5)
+	if _, err = io.ReadFull(f, head); err != nil || string(head) != "%PDF-" {
+		return false
+	}
+	info, err := exec.Command("pdfinfo", path).Output()
+	if err != nil {
+		return false
+	}
+	for _, line := range strings.Split(string(info), "\n") {
+		var pages int
+		if _, err := fmt.Sscanf(line, "Pages: %d", &pages); err == nil {
+			return pages == 2
+		}
+	}
+	return false
+}
+
+func splitAmazonPDF(path, output, tmp string) error {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return err
+	}
+	if !isTwoPagePDF(abs) {
+		return errors.New("Amazon return PDF must contain exactly two pages")
+	}
+	for page := 1; page <= 2; page++ {
+		pageInfo, err := exec.Command("pdfinfo", "-f", strconv.Itoa(page), "-l", strconv.Itoa(page), abs).Output()
+		if err != nil {
+			return fmt.Errorf("pdfinfo failed to inspect page %d: %w", page, err)
+		}
+		if err = validateA4PageInfo(string(pageInfo), page); err != nil {
+			return fmt.Errorf("page %d: %w", page, err)
+		}
+	}
+	if err := splitAmazonShippingPDF(path, output, tmp); err != nil {
+		return err
+	}
+	prefix := filepath.Join(tmp, "amazon-page")
+	page := 2
+	pagePrefix := fmt.Sprintf("%s-%d", prefix, page)
+	cmd := exec.Command("pdftoppm", "-f", strconv.Itoa(page), "-l", strconv.Itoa(page), "-r", strconv.Itoa(renderDPI), "-png", "-singlefile", abs, pagePrefix)
+	if msg, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("pdftoppm failed to render page %d: %w: %s", page, err, strings.TrimSpace(string(msg)))
+	}
+	f, err := os.Open(pagePrefix + ".png")
+	if err != nil {
+		return err
+	}
+	im, err := decode(f, "image/png")
+	_ = f.Close()
+	if err != nil {
+		return err
+	}
+	authorisation := image.NewNRGBA(image.Rect(0, 0, im.Bounds().Dx(), im.Bounds().Dy()))
+	draw.Draw(authorisation, authorisation.Bounds(), im, im.Bounds().Min, draw.Src)
+	name := filePrefix(path) + "_return_authorisation.pdf"
+	if err := writePDF(filepath.Join(tmp, name), authorisation); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(output, 0755); err != nil {
+		return err
+	}
+	dst := filepath.Join(output, name)
+	if err := publish(filepath.Join(tmp, name), dst); err != nil {
+		return err
+	}
+	fmt.Println("PDF:", dst)
+	return nil
+}
+
+func validateA4PageInfo(info string, page int) error {
+	prefix := fmt.Sprintf("Page    %d size:", page)
+	for _, line := range strings.Split(info, "\n") {
+		if !strings.HasPrefix(line, prefix) {
+			continue
+		}
+		var w, h float64
+		if _, err := fmt.Sscanf(line, prefix+" %f x %f pts", &w, &h); err != nil {
+			break
+		}
+		if (math.Abs(w-595.28) <= 2 && math.Abs(h-841.89) <= 2) ||
+			(math.Abs(w-841.89) <= 2 && math.Abs(h-595.28) <= 2) {
+			return nil
+		}
+		return fmt.Errorf("input PDF page must be A4 (found %.0f × %.0f pt)", w, h)
+	}
+	return errors.New("could not determine input PDF page size")
 }
 
 func filePrefix(path string) string {
@@ -571,7 +761,7 @@ func barcodeBands(im *image.NRGBA) int {
 
 // Minimal single-page PDF writer. Flate compression preserves decoded pixel
 // values without another lossy JPEG encoding; physical dimensions use mm.
-func writePDF(path string, im *image.NRGBA) error {
+func writePDF(path string, im *image.NRGBA, pageScale ...float64) error {
 	mmW, mmH := 148.0, 210.0
 	w, h := im.Bounds().Dx(), im.Bounds().Dy()
 	if w > h {
@@ -580,6 +770,9 @@ func writePDF(path string, im *image.NRGBA) error {
 	pw, ph := mmW*72/25.4, mmH*72/25.4
 	scale := min(pw/float64(w), ph/float64(h))
 	iw, ih := float64(w)*scale, float64(h)*scale
+	if len(pageScale) > 0 {
+		iw, ih = pw*pageScale[0], ph*pageScale[0]
+	}
 	var pixels bytes.Buffer
 	z := zlib.NewWriter(&pixels)
 	row := make([]byte, w*3)
