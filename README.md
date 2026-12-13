@@ -43,6 +43,7 @@ go build -o lrs .
 ./lrs document.jpg
 ./lrs document.png
 ./lrs document.pdf
+./lrs "Online Return Center.pdf"
 ./lrs --type=amazon "Online Return Center.pdf"
 ./lrs -out output document.jpg
 ```
@@ -74,7 +75,7 @@ docker run --rm -v "$PWD:/data" ghcr.io/matriphe/lrs:latest /data/document.pdf
 
 Make the GHCR package public to allow unauthenticated pulls.
 
-Output names use the input filename without its extension; spaces and punctuation become underscores. For `my document.jpg`, outputs are `my_document_shipping_label.pdf` and `my_document_return_information.pdf`. Two-page Amazon return PDFs are detected automatically or can be selected with `--type=amazon`; they produce `*_shipping_label.pdf` and `*_return_authorisation.pdf`. Uncertain DHL classifications use `part_1_needs_review.pdf` and `part_2_needs_review.pdf`. Existing outputs are overwritten.
+Output names use the input filename without its extension; spaces and punctuation become underscores. For `my document.jpg`, outputs are `my_document_shipping_label.pdf` and `my_document_return_information.pdf`. Two-page Amazon return PDFs are detected automatically or can be selected with `--type=amazon`; the first page is cropped to the shipping label, OCR detects its orientation, and the label is centered at 90% of A5. The second page becomes the Return Authorisation PDF. Outputs are named `*_shipping_label.pdf` and `*_return_authorisation.pdf`. `testdata/amazon_test_fixture.pdf` is a synthetic example with fictional addresses, barcodes, and item details. Uncertain DHL classifications use `part_1_needs_review.pdf` and `part_2_needs_review.pdf`. Existing outputs are overwritten.
 
 ## Options
 
@@ -92,4 +93,4 @@ The app makes no network connections. OCR runs locally, and temporary files are 
 
 ## Tests
 
-Run `go test ./...` to test splitting, rotation, classification, file signatures, and PDF dimensions. Synthetic fixtures in `testdata/` are marked invalid for shipping and contain dummy QR/barcode data; `testdata/expected/` has reference crops. With Tesseract and Poppler installed, integration tests process JPG, PNG, and PDF, compare classification scores, and check that outputs are one-page A5 PDFs. Other carriers, skewed photos, and barcode types are untested.
+Run `go test ./...` to test splitting, rotation, classification, file signatures, and PDF dimensions. Synthetic fixtures in `testdata/` are marked invalid for shipping and contain dummy QR/barcode data; the Amazon fixture uses fictional names and items and checks both automatic detection and `--type=amazon` against expected shipping and Return Authorisation PDFs in `testdata/expected/`. That directory also has DHL reference crops. With Tesseract and Poppler installed, integration tests process JPG, PNG, and PDF, compare classification scores, and check that outputs are one-page A5 PDFs. Other carriers, skewed photos, and barcode types are untested.

@@ -224,6 +224,9 @@ func splitAmazonShippingPDF(path, output, tmp string) error {
 	if err != nil {
 		return errors.New("Amazon shipping label extraction requires Poppler (pdfinfo)")
 	}
+	if _, err := exec.LookPath("tesseract"); err != nil {
+		return errors.New("Amazon label orientation detection requires Tesseract")
+	}
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return err
@@ -258,7 +261,11 @@ func splitAmazonShippingPDF(path, output, tmp string) error {
 	crop := image.Rect(page.Bounds().Dx()*42/596, page.Bounds().Dy()*412/842, page.Bounds().Dx()*554/596, page.Bounds().Dy()*770/842)
 	label := image.NewNRGBA(image.Rect(0, 0, crop.Dx(), crop.Dy()))
 	draw.Draw(label, label.Bounds(), page, crop.Min, draw.Src)
-	label = rotate(label, 90)
+	label, angle, err := orientLabel(label)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("Shipping label rotation: %d° clockwise\n", angle)
 	if err := writePDF(tmpOutput, label, 0.9); err != nil {
 		return err
 	}
@@ -271,6 +278,25 @@ func splitAmazonShippingPDF(path, output, tmp string) error {
 	}
 	fmt.Println("PDF:", dst)
 	return nil
+}
+
+func orientLabel(im *image.NRGBA) (*image.NRGBA, int, error) {
+	bestAngle, bestQuality := 0, -1
+	var best *image.NRGBA
+	for _, angle := range []int{0, 90, 180, 270} {
+		candidate := rotate(im, angle)
+		_, quality, err := ocr(candidate)
+		if err != nil {
+			return nil, 0, err
+		}
+		if quality > bestQuality {
+			best, bestAngle, bestQuality = candidate, angle, quality
+		}
+	}
+	if bestQuality < 20 {
+		return nil, 0, errors.New("could not determine Amazon shipping label orientation")
+	}
+	return best, bestAngle, nil
 }
 
 func isTwoPagePDF(path string) bool {
