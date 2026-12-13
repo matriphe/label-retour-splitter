@@ -59,7 +59,7 @@ docker build --build-context runtime=docker-image://lrs-base:local -t lrs:local 
 docker run --rm -v "$PWD:/data" lrs:local /data/document.pdf
 ```
 
-The `lrs-base` image is based on Debian Trixie Slim and installs the PDF and OCR dependencies. The app image reuses it as its runtime, so those dependencies are not installed again.
+The `lrs-base` image is based on Debian Trixie Slim and installs Poppler (`pdfinfo`, `pdftoppm`) for PDF inspection/rendering and Tesseract for OCR. The app image reuses it as its runtime, so those dependencies are not installed again.
 
 The app prints its version at startup. Local builds show `dev` and the short Git revision when available. Set a Docker build version with `--build-arg APP_VERSION=0.1.0`. Published images use the same SemVer as their image and Git tags.
 
